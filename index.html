@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tumblr Profile Card</title>
+<style>
+  :root{
+    --bg:#f3f5f9; --surface:#ffffff; --ink:#0d1b2e; --muted:#5d6b82;
+    --line:#d9dfe9; --accent:#2a5bd7; --accent-ink:#ffffff; --err:#b3261e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#001935; --surface:#0a2547; --ink:#eef3fb; --muted:#9db0cc;
+      --line:#1d3a63; --accent:#7ea6ff; --accent-ink:#001935; --err:#ff8a80; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+    background:var(--bg);color:var(--ink);
+    font-family:"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif}
+  main{width:100%;max-width:420px;display:grid;gap:20px}
+  form{display:flex;gap:8px}
+  input{flex:1;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;
+    background:var(--surface);color:var(--ink);font:inherit}
+  input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button{padding:12px 16px;border:0;border-radius:10px;background:var(--accent);
+    color:var(--accent-ink);font:inherit;font-weight:600;cursor:pointer}
+  #status{min-height:1.4em;margin:-8px 2px 0;font-size:.9rem;color:var(--muted)}
+  #status.err{color:var(--err)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;
+    padding:32px 24px;text-align:center}
+  .avatar{width:128px;height:128px;border-radius:50%;object-fit:cover;background:var(--line);
+    display:block;margin:0 auto 18px}
+  .name{margin:0;font-size:1.5rem;font-weight:700;overflow-wrap:anywhere}
+  .username{margin:4px 0 0;color:var(--muted);overflow-wrap:anywhere}
+  .status-box{margin:20px auto 0;max-width:260px;padding:12px 14px;border:1px solid var(--line);
+    border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;
+    font-size:.95rem}
+  .status-box + .status-box{margin-top:12px}
+  .status-box .label{color:var(--muted)}
+  .status-box .value{font-weight:700}
+  .add-btn{margin:12px auto 0;display:block;width:100%;max-width:260px}
+  .add-btn[aria-pressed="true"]{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+  .overlay{position:fixed;inset:0;display:none;place-items:center;padding:24px;
+    background:rgba(0,10,25,.55);z-index:10}
+  .overlay.open{display:grid}
+  .dialog{width:100%;max-width:360px;background:var(--surface);color:var(--ink);
+    border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .dialog h2{margin:0 0 8px;font-size:1.15rem;color:var(--err)}
+  .dialog p{margin:0 0 6px;line-height:1.45}
+  .dialog .code{font-size:.8rem;color:var(--muted);margin-bottom:18px}
+  .dialog .actions{display:flex;gap:8px;justify-content:flex-end}
+  .dialog .ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+  .add-btn{position:relative;transition:transform .12s ease, opacity .2s ease}
+  .add-btn:active:not(:disabled){transform:scale(.97)}
+  .add-btn:disabled{cursor:progress;opacity:.85}
+  .spinner{display:none;width:14px;height:14px;margin-right:8px;vertical-align:-2px;
+    border:2px solid currentColor;border-right-color:transparent;border-radius:50%;
+    animation:spin .7s linear infinite}
+  .add-btn.loading .spinner{display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .status-box .value.checking{animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  .dialog{transform-origin:center}
+  .overlay.open .dialog{animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
+  .overlay.open{animation:fade .2s ease}
+  @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  @media (prefers-reduced-motion: reduce){
+    .spinner,.status-box .value.checking,.overlay.open .dialog,.overlay.open{animation:none}
+  }
+  [hidden]{display:none !important}
+  .login{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--line);
+    border-radius:18px;padding:32px 24px;display:grid;gap:14px}
+  .login h1{margin:0;font-size:1.4rem}
+  .login p{margin:0;color:var(--muted);line-height:1.45}
+  .login form{flex-direction:column}
+  .login input{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em}
+  .login .msg{min-height:1.3em;font-size:.9rem;color:var(--err)}
+  .login.shake{animation:shake .35s}
+  @keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+  @media (prefers-reduced-motion: reduce){.login.shake{animation:none}}
+  .loader{text-align:center;display:grid;gap:18px;justify-items:center;padding:32px 24px;
+    background:var(--surface);border:1px solid var(--line);border-radius:18px}
+  .ring{width:64px;height:64px;border-radius:50%;border:5px solid var(--line);
+    border-top-color:var(--accent);animation:spin .9s linear infinite}
+  .loader .msg{margin:0;font-weight:600;min-height:1.4em}
+  .bar{width:100%;max-width:240px;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px}
+  .loader.run .bar i{animation:fill 2s cubic-bezier(.4,.1,.3,1) forwards}
+  @keyframes fill{to{width:100%}}
+  .card.enter{animation:cardIn .4s cubic-bezier(.2,.8,.3,1)}
+  @keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+  .back{background:transparent;color:var(--muted);box-shadow:none;font-weight:500;justify-self:center}
+  .finder{display:grid;gap:20px}
+  @media (prefers-reduced-motion: reduce){.ring,.loader.run .bar i,.card.enter{animation:none}.loader.run .bar i{width:100%}}
+  /* Cyber background */
+  :root{
+    --bg:#001935; --surface:rgba(6,28,62,.78); --ink:#eef3fb; --muted:#a9bbd6;
+    --line:rgba(126,166,255,.28); --accent:#7ea6ff; --accent-ink:#001935; --err:#ff8a80;
+  }
+  .card,.login,.loader,.dialog{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .dialog{background:#0a2547}
+  .card,.login{box-shadow:0 0 0 1px rgba(160,140,255,.14),0 24px 70px rgba(80,50,200,.28)}
+  input{background:rgba(0,14,34,.55)}
+  /* Aurora background */
+  body{background:#070b1a}
+  body::before{
+    content:"";position:fixed;inset:-20%;z-index:-2;pointer-events:none;
+    background:
+      radial-gradient(38% 34% at 20% 25%, rgba(109,74,255,.55), transparent 70%),
+      radial-gradient(34% 32% at 82% 18%, rgba(20,184,198,.40), transparent 70%),
+      radial-gradient(40% 36% at 70% 85%, rgba(255,95,162,.30), transparent 70%),
+      radial-gradient(30% 30% at 12% 88%, rgba(38,99,235,.40), transparent 70%);
+    filter:blur(30px);
+    animation:drift 26s ease-in-out infinite alternate;
+  }
+  body::after{
+    content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background-image:radial-gradient(rgba(220,230,255,.22) 1px, transparent 1.4px);
+    background-size:26px 26px;
+    -webkit-mask-image:radial-gradient(ellipse at center, #000 20%, transparent 78%);
+            mask-image:radial-gradient(ellipse at center, #000 20%, transparent 78%);
+  }
+  @keyframes drift{
+    from{transform:translate3d(-2%,-1%,0) scale(1)}
+    to{transform:translate3d(3%,2%,0) scale(1.08)}
+  }
+  @media (prefers-reduced-motion: reduce){body::before{animation:none}}
+  #fx{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+  #glow{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .6s ease;
+    background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%), rgba(150,130,255,.20), transparent 70%)}
+  #glow.on{opacity:1}
+</style>
+</head>
+<body>
+<section class="login" id="login" aria-labelledby="loginTitle">
+  <h1 id="loginTitle">Enter your token</h1>
+  <p>Paste your access token to continue.</p>
+  <form id="loginForm" autocomplete="off">
+    <input id="token" type="password" placeholder="Access token" aria-label="Access token" spellcheck="false" autocapitalize="off">
+    <button type="submit" id="loginBtn">Log in</button>
+  </form>
+  <div class="msg" id="loginMsg" role="alert"></div>
+</section>
+
+<main id="app" hidden>
+  <section class="finder" id="finder">
+  <form id="f">
+    <input id="url" type="text" placeholder="Paste a Tumblr profile link" aria-label="Tumblr profile link" autocomplete="off">
+    <button type="submit">Load profile</button>
+  </form>
+  <p id="status" role="status"></p>
+  </section>
+
+  <section class="loader" id="loader" hidden aria-live="polite">
+    <div class="ring" aria-hidden="true"></div>
+    <p class="msg" id="loaderMsg">Finding profile…</p>
+    <div class="bar" aria-hidden="true"><i></i></div>
+  </section>
+
+  <section class="card" id="card" hidden aria-label="Profile card">
+    <img id="avatar" class="avatar" alt="Profile avatar"
+      src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' fill='%23c5cedd'/%3E%3Ccircle cx='64' cy='50' r='22' fill='%23f3f5f9'/%3E%3Cellipse cx='64' cy='112' rx='38' ry='28' fill='%23f3f5f9'/%3E%3C/svg%3E">
+    <h1 class="name" id="name">Display Name</h1>
+    <p class="username" id="username">@username</p>
+    <div class="status-box coin-box">
+      <span class="label">Total coin:</span>
+      <span class="value" id="coin">0</span>
+    </div>
+    <div class="status-box">
+      <span class="label">Pending Status:</span>
+      <span class="value" id="pending">Pending</span>
+    </div>
+    <button type="button" class="add-btn" id="add"><span class="spinner" aria-hidden="true"></span><span id="addLabel">Check</span></button>
+  </section>
+  <button type="button" class="back" id="back" hidden>Load another profile</button>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="errTitle" aria-describedby="errMsg">
+    <h2 id="errTitle">Something went wrong</h2>
+    <p id="errMsg">We couldn't complete that request right now. Check your connection and try again in a few minutes.</p>
+    <p class="code" id="errCode">Error code: 500</p>
+    <div class="actions">
+      <button type="button" class="ghost" id="errClose">Dismiss</button>
+      <button type="button" id="errRetry">Try again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- Configuration ---------------------------------------------------------
+// Your backend's address. "http://localhost:3000" works on the computer running the server.
+// For other people, use the public https address of your server (e.g. from a tunnel).
+var API_BASE = "http://localhost:3000";
+// ----------------------------------------------------------------------------
+(function(){
+  var login = document.getElementById("login");
+  var app = document.getElementById("app");
+  var session = { token: "" };
+
+  // The server address can be changed without editing this page: put {"apiBase": "https://..."} in config.json.
+  var configReady = fetch("config.json", { cache: "no-store" })
+    .then(function(r){ return r.json(); })
+    .then(function(c){ if(c && c.apiBase) API_BASE = c.apiBase; })
+    .catch(function(){});
+
+  // Calls your backend. Resolves with { status, data }; rejects if the server can't be reached.
+  function api(path, body){
+    return configReady.then(function(){
+      if(!API_BASE) throw new Error("No server address set");
+      return fetch(API_BASE.replace(/\/+$/, "") + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.token },
+        body: JSON.stringify(body || {})
+      });
+    }).then(function(res){
+      return res.json().catch(function(){ return {}; }).then(function(data){
+        if(data && data.popup && window.TPC) window.TPC.popup = data.popup;
+        return { status: res.status, data: data };
+      });
+    });
+  }
+
+  function unlock(){
+    login.hidden = true;
+    app.hidden = false;
+    var u = document.getElementById("url"); if(u) u.focus();
+  }
+  function lock(message){
+    session.token = "";
+    try { sessionStorage.removeItem("tpc_token"); } catch(e){}
+    app.hidden = true;
+    login.hidden = false;
+    document.getElementById("loginMsg").textContent = message || "";
+    document.getElementById("token").value = "";
+    document.getElementById("token").focus();
+  }
+  window.TPC = { api: api, lock: lock, popup: null };
+
+  // Restore a session after refresh, but only if the server still accepts the token.
+  try {
+    var saved = sessionStorage.getItem("tpc_token");
+    if(saved){
+      session.token = saved;
+      api("/login").then(function(r){ if(r.status === 200 && r.data.ok !== false){ unlock(); } else { lock(); } })
+        .catch(function(){ lock(); });
+    }
+  } catch(e){}
+
+  document.getElementById("loginForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var btn = document.getElementById("loginBtn");
+    var msg = document.getElementById("loginMsg");
+    var val = document.getElementById("token").value.trim();
+    msg.textContent = "";
+    if(!val){ msg.textContent = "Enter your access token."; return; }
+    session.token = val;
+    btn.disabled = true; btn.textContent = "Verifying…";
+
+    function fail(text){
+      session.token = "";
+      msg.textContent = text;
+      login.classList.remove("shake"); void login.offsetWidth; login.classList.add("shake");
+      document.getElementById("token").select();
+    }
+    api("/login").then(function(r){
+      if(r.status === 200 && r.data.ok !== false){
+        try { sessionStorage.setItem("tpc_token", val); } catch(e){}
+        unlock();
+      } else if(r.status === 401 || r.status === 403 || r.data.ok === false){
+        fail(r.data.message || "That token isn't whitelisted or isn't valid.");
+      } else {
+        fail("The server returned an error (" + r.status + "). Try again later.");
+      }
+    }).catch(function(){
+      fail("Can't reach the server. Check your connection and try again.");
+    }).then(function(){
+      btn.disabled = false; btn.textContent = "Log in";
+    });
+  });
+})();
+</script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var statusEl = $("status");
+
+  function setStatus(msg, isErr){
+    statusEl.textContent = msg;
+    statusEl.className = isErr ? "err" : "";
+  }
+
+  // Turn any Tumblr link into a blog identifier (e.g. "staff" or "staff.tumblr.com")
+  function parseBlog(input){
+    var s = input.trim();
+    if(!s) return null;
+    if(!/^https?:\/\//i.test(s)) s = "https://" + s;
+    var u;
+    try { u = new URL(s); } catch(e){ return null; }
+    var host = u.hostname.replace(/^www\./, "");
+    var parts = u.pathname.split("/").filter(Boolean);
+
+    if(host === "tumblr.com"){
+      if(!parts.length) return null;
+      var first = parts[0].replace(/^@/, "");
+      if(first === "blog" && parts[1]) first = parts[1] === "view" ? parts[2] : parts[1];
+      return first ? { id: first, user: first } : null;
+    }
+    var m = host.match(/^([a-z0-9-]+)\.tumblr\.com$/i);
+    if(m) return { id: host, user: m[1] };
+    return { id: host, user: host }; // custom domain blog
+  }
+
+  // Tumblr's public read endpoint answers as a script, which avoids CORS limits.
+  function fetchBlogInfo(id){
+    return new Promise(function(resolve, reject){
+      var old = window.tumblr_api_read;
+      var s = document.createElement("script");
+      var timer = setTimeout(function(){ cleanup(); reject(new Error("timeout")); }, 7000);
+      function cleanup(){
+        clearTimeout(timer);
+        s.remove();
+        if(old === undefined) delete window.tumblr_api_read; else window.tumblr_api_read = old;
+      }
+      s.onload = function(){
+        var data = window.tumblr_api_read;
+        cleanup();
+        data && data.tumblelog ? resolve(data.tumblelog) : reject(new Error("nodata"));
+      };
+      s.onerror = function(){ cleanup(); reject(new Error("blocked")); };
+      delete window.tumblr_api_read;
+      s.src = "https://" + id + "/api/read/json?num=0&_=" + Date.now();
+      document.head.appendChild(s);
+    });
+  }
+
+  function loadAvatar(id, preferred){
+    var img = $("avatar");
+    var fallback = "https://api.tumblr.com/v2/blog/" + encodeURIComponent(id) + "/avatar/512";
+    img.onerror = function(){
+      img.onerror = null;
+      if(img.src !== fallback){ img.src = fallback; }
+    };
+    img.src = preferred || fallback;
+  }
+
+  var overlay = $("overlay");
+  function showError(){
+    var pp = (window.TPC && TPC.popup) || {};
+    var ref = "Ref " + Math.random().toString(36).slice(2, 10).toUpperCase();
+    $("errTitle").textContent = pp.title || "Something went wrong";
+    $("errMsg").textContent = pp.message || "We couldn't complete that request right now. Check your connection and try again in a few minutes.";
+    $("errCode").textContent = (pp.code ? "Error code: " + pp.code + " \u00b7 " : "") + ref;
+    overlay.classList.add("open");
+    $("errRetry").focus();
+  }
+  function hideError(){ overlay.classList.remove("open"); $("add").focus(); }
+  var busy = false;
+  function runCheck(){
+    if(busy) return;
+    busy = true;
+    var btn = $("add");
+    btn.disabled = true;
+    btn.classList.add("loading");
+    $("addLabel").textContent = "Checking…";
+    setTimeout(function(){
+      btn.disabled = false;
+      btn.classList.remove("loading");
+      $("addLabel").textContent = "Check";
+      busy = false;
+      showError();
+    }, 1000);
+  }
+  $("add").addEventListener("click", runCheck);
+  $("errRetry").addEventListener("click", function(){ hideError(); setTimeout(runCheck, 200); });
+  $("errClose").addEventListener("click", hideError);
+  overlay.addEventListener("click", function(e){ if(e.target === overlay) hideError(); });
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape" && overlay.classList.contains("open")) hideError(); });
+
+  $("back").addEventListener("click", function(){
+    $("card").hidden = true;
+    $("back").hidden = true;
+    $("finder").hidden = false;
+    $("url").value = "";
+    $("url").focus();
+  });
+
+  $("f").addEventListener("submit", function(e){
+    e.preventDefault();
+    var blog = parseBlog($("url").value);
+    if(!blog){ setStatus("That doesn't look like a Tumblr link. Try https://www.tumblr.com/username", true); return; }
+
+    var id = /\./.test(blog.id) ? blog.id : blog.id + ".tumblr.com";
+    setStatus("");
+    $("username").textContent = "@" + blog.user;
+    $("name").textContent = blog.user;
+    loadAvatar(id, null);
+
+    // Show the loading screen for at least 2 seconds while the lookup runs.
+    $("finder").hidden = true;
+    $("card").hidden = true;
+    $("back").hidden = true;
+    var loader = $("loader");
+    loader.hidden = false;
+    loader.classList.remove("run"); void loader.offsetWidth; loader.classList.add("run");
+    var msgs = ["Finding profile…", "Fetching avatar…", "Almost there…"];
+    $("loaderMsg").textContent = msgs[0];
+    var t1 = setTimeout(function(){ $("loaderMsg").textContent = msgs[1]; }, 700);
+    var t2 = setTimeout(function(){ $("loaderMsg").textContent = msgs[2]; }, 1400);
+
+    var wait = new Promise(function(r){ setTimeout(r, 2000); });
+    var lookup = fetchBlogInfo(id).then(function(t){
+      $("name").textContent = t.title || t.name || blog.user;
+      $("username").textContent = "@" + (t.name || blog.user);
+      loadAvatar(id, t.avatar_url_512 || null);
+    }).catch(function(){});
+    // Ask the backend whether this profile is whitelisted, and for its coins and status.
+    var check = TPC.api("/check", { profile: $("url").value.trim(), blog: id, username: blog.user })
+      .catch(function(){ return { network: true }; });
+
+    Promise.all([wait, lookup, check]).then(function(res){
+      var r = res[2];
+      clearTimeout(t1); clearTimeout(t2);
+      loader.hidden = true;
+
+      function backToFinder(text){
+        $("finder").hidden = false;
+        setStatus(text, true);
+        $("url").focus();
+      }
+      if(r.network){ return backToFinder("Can't reach the server. Check your connection and try again."); }
+      if(r.status === 401){ return TPC.lock("Your session ended. Enter your token again."); }
+      // A profile that isn't whitelisted still shows its avatar, name and username.
+      var notListed = (r.status === 403 || r.data.whitelisted === false);
+      if(!notListed && (r.status !== 200 || r.data.ok === false)){
+        return backToFinder(r.data.message || "The server returned an error (" + r.status + "). Try again later.");
+      }
+      if(notListed){
+        $("coin").textContent = "—";
+        $("pending").textContent = "Normal";
+      } else {
+        var coins = Number(r.data.coins);
+        $("coin").textContent = isNaN(coins) ? "0" : coins.toLocaleString();
+        $("pending").textContent = r.data.status ? String(r.data.status) : "Pending";
+      }
+
+      var card = $("card");
+      card.hidden = false;
+      card.classList.remove("enter"); void card.offsetWidth; card.classList.add("enter");
+      $("back").hidden = false;
+    });
+  });
+})();
+</script>
+<script>
+(function(){
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var cv = document.createElement("canvas"); cv.id = "fx"; cv.setAttribute("aria-hidden","true");
+  var glow = document.createElement("div"); glow.id = "glow"; glow.setAttribute("aria-hidden","true");
+  document.body.insertBefore(glow, document.body.firstChild);
+  document.body.insertBefore(cv, document.body.firstChild);
+  var ctx = cv.getContext("2d");
+  var W, H, dpr, dots = [], stars = [], shooters = [];
+  var mouse = { x: -9999, y: -9999 };
+  var COLORS = ["160,140,255", "90,210,225", "255,130,185"];
+
+  function rand(a, b){ return a + Math.random() * (b - a); }
+
+  function resize(){
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = Math.round(Math.min(90, Math.max(28, W * H / 22000)));
+    dots = []; for(var i = 0; i < n; i++){
+      dots.push({ x: rand(0, W), y: rand(0, H), vx: rand(-.18, .18), vy: rand(-.18, .18),
+        r: rand(1, 2.2), c: COLORS[i % COLORS.length] });
+    }
+    stars = []; var m = Math.round(W * H / 9000);
+    for(var j = 0; j < m; j++){
+      stars.push({ x: rand(0, W), y: rand(0, H), r: rand(.4, 1.1), p: rand(0, 6.28), sp: rand(.4, 1.4) });
+    }
+  }
+
+  function spawnShooter(){
+    var fromLeft = Math.random() < .5;
+    shooters.push({ x: fromLeft ? rand(0, W * .5) : rand(W * .5, W), y: rand(0, H * .35),
+      vx: (fromLeft ? 1 : -1) * rand(7, 10), vy: rand(3, 5), life: 1 });
+  }
+
+  var last = 0, nextShot = performance.now() + 3500;
+  function frame(t){
+    var dt = Math.min(2, (t - last) / 16.67 || 1); last = t;
+    ctx.clearRect(0, 0, W, H);
+
+    // twinkling stars
+    for(var i = 0; i < stars.length; i++){
+      var st = stars[i];
+      var a = .25 + .55 * (.5 + .5 * Math.sin(t / 1000 * st.sp + st.p));
+      ctx.fillStyle = "rgba(225,232,255," + a.toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.2832); ctx.fill();
+    }
+
+    // drifting particles + links
+    for(var k = 0; k < dots.length; k++){
+      var d = dots[k];
+      var dx = d.x - mouse.x, dy = d.y - mouse.y, dist = Math.sqrt(dx*dx + dy*dy);
+      if(dist < 140 && dist > 0){ d.x += dx / dist * .6 * dt; d.y += dy / dist * .6 * dt; }
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      if(d.x < -10) d.x = W + 10; if(d.x > W + 10) d.x = -10;
+      if(d.y < -10) d.y = H + 10; if(d.y > H + 10) d.y = -10;
+    }
+    for(var a1 = 0; a1 < dots.length; a1++){
+      for(var b1 = a1 + 1; b1 < dots.length; b1++){
+        var p = dots[a1], q = dots[b1];
+        var ddx = p.x - q.x, ddy = p.y - q.y, dd = ddx*ddx + ddy*ddy;
+        if(dd < 14400){
+          ctx.strokeStyle = "rgba(" + p.c + "," + (0.22 * (1 - dd / 14400)).toFixed(3) + ")";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+        }
+      }
+    }
+    for(var m = 0; m < dots.length; m++){
+      var e = dots[m];
+      ctx.fillStyle = "rgba(" + e.c + ",.85)";
+      ctx.shadowColor = "rgba(" + e.c + ",.9)"; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 6.2832); ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+
+    // shooting stars
+    if(t > nextShot){ spawnShooter(); nextShot = t + rand(4000, 9000); }
+    for(var s2 = shooters.length - 1; s2 >= 0; s2--){
+      var sh = shooters[s2];
+      sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.life -= .012 * dt;
+      if(sh.life <= 0){ shooters.splice(s2, 1); continue; }
+      var g = ctx.createLinearGradient(sh.x, sh.y, sh.x - sh.vx * 9, sh.y - sh.vy * 9);
+      g.addColorStop(0, "rgba(255,255,255," + sh.life.toFixed(3) + ")");
+      g.addColorStop(1, "rgba(160,140,255,0)");
+      ctx.strokeStyle = g; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x - sh.vx * 9, sh.y - sh.vy * 9); ctx.stroke();
+    }
+
+    if(!reduce && !document.hidden) requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("resize", function(){ resize(); if(reduce) frame(performance.now()); });
+  window.addEventListener("pointermove", function(e){
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    glow.style.setProperty("--mx", e.clientX + "px");
+    glow.style.setProperty("--my", e.clientY + "px");
+    glow.classList.add("on");
+  }, { passive: true });
+  window.addEventListener("pointerleave", function(){ mouse.x = mouse.y = -9999; glow.classList.remove("on"); });
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden && !reduce){ last = performance.now(); requestAnimationFrame(frame); } });
+
+  resize();
+  if(reduce){ frame(performance.now()); } else { requestAnimationFrame(frame); }
+})();
+</script>
+</body>
+</html>
